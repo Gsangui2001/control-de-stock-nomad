@@ -1,9 +1,18 @@
 import {z} from 'zod';
 const short=z.string().trim().max(140), value=z.number().finite().min(0).max(1e9).nullable();
 export const intakeKind=z.enum(['count','purchase','expense','request']);
+export const receiptDestination=z.enum(['nomade','pink_flamingo','logistica']);
+export const receiptCategory=z.enum(['','comida','bebida','carne_pescado','combustible','limpieza','mantenimiento','transporte','otros']);
+const receiptMoney=value.refine(n=>n===null||toCents(n)!==null,'Usá hasta dos decimales.');
+export function toCents(n:unknown):number|null {
+ if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>1e9||!/^\d+(?:\.\d{1,2})?$/.test(String(n)))return null;
+ const [whole,dec='']=String(n).split('.');
+ return Number(whole)*100+Number(dec.padEnd(2,'0'));
+}
 export const intakeData=z.object({
  date:z.string().max(10).default(''),supplier:short.default(''),reference:short.default(''),currency:z.enum(['','USD','EUR','ARS','PAB']).default(''),total:value.default(null),notes:z.string().max(3000).default(''),
- items:z.array(z.object({name:short,quantity:value,unit:z.string().trim().max(20),location:short,area:z.enum(['','gastronomia','tecnica']),unitCost:value.default(null),productId:z.string().max(100).default('')})).max(100)
+ receipt:z.object({destination:receiptDestination,discount:receiptMoney,tax:receiptMoney,fee:receiptMoney}).optional(),
+ items:z.array(z.object({name:short,quantity:value,unit:z.string().trim().max(20),location:short,area:z.enum(['','gastronomia','tecnica']),unitCost:value.default(null),lineTotal:receiptMoney.optional(),receiptCategory:receiptCategory.optional(),productId:z.string().max(100).default('')})).max(100)
 });
 export type IntakeData=z.infer<typeof intakeData>;
 export function validateIntakeApply(kind:z.infer<typeof intakeKind>,data:IntakeData){
@@ -18,6 +27,36 @@ export function validateIntakeApply(kind:z.infer<typeof intakeKind>,data:IntakeD
  }
  if(['purchase','expense'].includes(kind)&&(!data.currency||data.total===null||!data.supplier))throw Error('Para registrar un gasto, confirmá proveedor, moneda e importe total.');
  return data;
+}
+export function validateReceipt(kind:'purchase'|'expense',data:IntakeData){
+ const receipt=data.receipt;
+ if(!receipt)throw Error('Elegí el destino y revisá el desglose del ticket.');
+ if(receipt.destination==='logistica'&&kind==='purchase')throw Error('Logística registra gastos, no entradas de stock.');
+ const printed=toCents(data.total), discount=toCents(receipt.discount), tax=toCents(receipt.tax), fee=toCents(receipt.fee);
+ if(printed===null||discount===null||tax===null||fee===null)throw Error('Confirmá el total y los descuentos, impuestos o cargos separados. Usá 0 si no aparecen.');
+ if(!data.items.length)throw Error('Agregá al menos un renglón del ticket.');
+ let lines=0;
+ for(const row of data.items){
+  const cents=toCents(row.lineTotal);
+  if(!row.name||!row.receiptCategory||cents===null)throw Error('Revisá la descripción, el rubro y el importe de cada renglón.');
+  lines+=cents;
+ }
+ if(lines+tax+fee-discount!==printed)throw Error('El desglose no coincide con el total impreso. Revisá los importes antes de confirmar.');
+ return receipt;
+}
+export function receiptBoat(name:string){
+ const slug=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ return slug==='nomade'?'nomade':slug==='pinkflamingo'?'pink_flamingo':null;
+}
+export function receiptCategoryHint(name:string):z.infer<typeof receiptCategory>{
+ const s=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/\b(?:transporte|flete|envio|peaje)\b/.test(s))return 'transporte';
+ if(/\b(?:diesel|gasoil|gasolina|nafta|combustible)\b/.test(s))return 'combustible';
+ if(/\b(?:jabon|detergente|lavandina|desinfectante|lejia)\b/.test(s))return 'limpieza';
+ if(/\b(?:pollo|carne|pescado|salmon|atun|cerdo|res|camarones|filete)\b/.test(s))return 'carne_pescado';
+ if(/\b(?:agua|cerveza|vino|jugo|gaseosa|refresco)\b/.test(s))return 'bebida';
+ if(/\b(?:frutas?|verduras?|pan|arroz|pasta|fideos|huevos?|queso|yogur|papas?|tomates?)\b/.test(s))return 'comida';
+ return '';
 }
 export class IntakeListError extends Error {}
 
