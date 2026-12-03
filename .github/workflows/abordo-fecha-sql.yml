@@ -1,0 +1,39 @@
+name: Fecha civil de A Bordo
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261203040001_boat_panama_civil_day.sql"
+      - "tests/panama-day/**"
+      - ".github/workflows/abordo-fecha-sql.yml"
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: boat_date_test
+          POSTGRES_PASSWORD: local-fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify migration, repeated application, permissions and midnight in Panama
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local-fixture
+          PGDATABASE: boat_date_test
+        run: >-
+          psql -X -v ON_ERROR_STOP=1 --single-transaction
+          -f tests/panama-day/before.sql
+          -f supabase/migrations/20261203040001_boat_panama_civil_day.sql
+          -f supabase/migrations/20261203040001_boat_panama_civil_day.sql
+          -f tests/panama-day/after.sql
