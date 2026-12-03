@@ -10,7 +10,8 @@
     "build": "node scripts/prepare-boat-ocr.cjs && next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:offline": "node --test --test-timeout=15000 tests/boat-brief-si-cobre.cjs tests/boat-captain-wallet.cjs tests/boat-equipment-survey.cjs tests/boat-expenses.cjs tests/boat-guest-card.cjs tests/boat-intake-context.cjs tests/boat-inventory-access.cjs tests/boat-package-confirmation.cjs tests/boat-stock-alerts.cjs tests/boat-stock-tabs.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
