@@ -23,6 +23,9 @@ async function handle(req:NextRequest,{params}:{params:{operation:string}}){
    if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'Se requiere JSON'},415);
    const raw=await req.text();if(Buffer.byteLength(raw)>12000)return reply({error:'Registro demasiado grande'},413);
    payload=schemas[params.operation as keyof typeof schemas].parse(JSON.parse(raw));
+   if(params.operation==='payment' && payload.date>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Panama'}).format(new Date())){
+    return reply({error:'La fecha del pago no puede ser posterior al día de hoy en Panamá.'},400);
+   }
   }
   payload.session=createHash('sha256').update(req.cookies.get('boat_session')?.value||'').digest('hex');
   const client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false}});
