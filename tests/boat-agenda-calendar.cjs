@@ -13,8 +13,12 @@ const month = new Date().toLocaleDateString('en-CA', {timeZone:'America/Panama'}
 const day = number => month + '-' + String(number).padStart(2,'0');
 const crm = {id:'00000000-0000-4000-8000-000000000001',name:'Marina Pérez',start:day(2),end:day(5),guests:2,status:'confirmed',briefVersion:1,source:'crm',passengers:[],details:{},brief:{version:1,revision:1,sourceChanged:false,reviews:[]}};
 const calendar = (over) => ({id:null,start:day(10),end:day(12),guests:2,primaryAge:null,status:'confirmed',briefVersion:0,reviewedAt:null,toCollectUsd:null,paid:null,source:'calendar',tentative:false,extras:[],...over});
-const agency = calendar({name:'Lucía Ferraro · San Blas On Board',guestName:'Lucía Ferraro',agency:'San Blas On Board',kind:'agency',extras:['Aire acondicionado','Late check-out']});
-const emili = calendar({name:'Hugo Brandt · Emili',guestName:'Hugo Brandt',agency:'Emili',kind:'seller',guests:6,start:day(14),end:day(18)});
+const agency = calendar({name:'Lucía Ferraro · San Blas On Board',guestName:'Lucía Ferraro',agency:'San Blas On Board',kind:'agency',extras:['Aire acondicionado','Late check-out'],
+  preferences:{source:'agency_mail',agency:'San Blas On Board',ages:[45,43,'x',200],country:'Brasil',food:'Vegetariana\nSin maní <b>',cabin:'Cabine dupla',
+    embarkTime:'10:00',disembarkTime:'07:00',arrival:'Lam Tours · carro + lancha'}});
+// Loaded by hand in the CRM: it replaces whatever the agency mailed.
+const emili = calendar({name:'Hugo Brandt · Emili',guestName:'Hugo Brandt',agency:'Emili',kind:'seller',guests:6,start:day(14),end:day(18),
+  preferences:{source:'manual',ages:[30],food:'Vegano'}});
 const direct = calendar({name:'Erik Lund',guestName:'Erik Lund',agency:null,kind:'direct',start:day(20),end:day(22)});
 const hold = calendar({name:'Tips on Boats (a confirmar)',guestName:null,agency:'Tips on Boats',kind:'agency',guests:6,tentative:true,start:day(24),end:day(26)});
 const legacy = calendar({name:'Ana Soto · Blue Sailing',agency:'Blue Sailing',start:day(27),end:day(27)});
@@ -76,7 +80,18 @@ async function exercise(browser, role) {
       assert.equal(await row(name).getAttribute('data-agenda-open'),null);
       await row(name).tap();
       await page.locator('#brief-calendar-detail').waitFor();
-      assert.match(await page.locator('#brief-calendar-detail').textContent(),/solo hay datos del calendario/);
+      const detail = await page.locator('#brief-calendar-detail').textContent();
+      if(name==='Lucía Ferraro'){
+        assert.match(detail,/Embarque · [^·]+ · 10:00/);
+        assert.match(detail,/Desembarque · [^·]+ · 07:00/);
+        for(const text of ['Llegan con · Lam Tours · carro + lancha','Cabina · Cabine dupla','Edades · 45, 43','País · Brasil','Comida y alergias · Vegetariana','Sin maní <b>'])
+          assert.ok(detail.includes(text),text);
+        assert.equal(await page.locator('#brief-calendar-detail b').count(),0,'what the agency wrote is text, never markup');
+        assert.match(detail,/Datos del calendario y del correo de San Blas On Board/);
+      }else if(name==='Hugo Brandt'){
+        assert.ok(detail.includes('Edades · 30') && detail.includes('Comida y alergias · Vegano'));
+        assert.match(detail,/Datos del calendario y de lo cargado en el CRM/);
+      }else assert.match(detail,/solo hay datos del calendario/);
       assert.equal(await page.locator('[data-brief-action="payment"],.brief-form').count(),0);
       if(name==='Lucía Ferraro')assert.match(await page.locator('#brief-calendar-detail').textContent(),/Aire acondicionado.*Late check-out/s);
       await page.getByRole('button',{name:/← Agenda del mes/}).tap();
