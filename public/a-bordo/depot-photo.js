@@ -102,7 +102,10 @@ class DepotPhotoCount extends HTMLElement {
       this.pending=stored;
       if(!this.active())return;
       if(stored.key!==payload.key){this.message="Hay otro guardado pendiente. Verificalo primero.";return;}
-      await this.post("warehouse_photo_count",stored);
+      const receipt=await this.post("warehouse_photo_count",stored);
+      if(receipt?.ok!==true || receipt.rows!==stored.items.length || receipt.revision!==stored.revision+1){
+        throw Error("No se pudo confirmar el guardado. Verificá el conteo pendiente antes de cargar otro.");
+      }
       await editStoredDraft(this.pendingKey,old=>old?.key===stored.key?null:old);
       this.pending=null;
       if(this.active()){toast("Conteo de Stock Tierra guardado.");void this.closest("boat-admin-stock").read();}

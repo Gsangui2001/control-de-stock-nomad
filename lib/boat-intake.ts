@@ -18,7 +18,7 @@ export type IntakeData=z.infer<typeof intakeData>;
 export function validateIntakeApply(kind:z.infer<typeof intakeKind>,data:IntakeData){
  const day = new Date(data.date + 'T12:00:00Z');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==data.date)throw Error('Completá una fecha válida.');
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Panama',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  if(data.date>today)throw Error('La fecha no puede ser futura.');
  if(kind!=='expense'&&!data.items.length)throw Error('Agregá al menos un producto.');
  for(const row of kind==='expense'?[]:data.items){
