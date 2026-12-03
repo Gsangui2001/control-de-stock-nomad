@@ -5,11 +5,14 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { Receipt, Camera, Loader2, TriangleAlert, Trash2, Wrench, Fuel, Anchor, Package } from "lucide-react";
+import { FleetLoadStatus } from "@/components/app/common";
 import { useBoats, useExpenses } from "@/lib/hooks";
 import { useRepoContext } from "@/lib/providers/RepoProvider";
 import { canManage, canWrite } from "@/lib/permissions";
 import { formatMoney } from "@/lib/utils";
 import { compressImageToDataUrl } from "@/lib/imageUtils";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { expenseDay } from "@/lib/domain/expense-calendar";
 import { EXPENSE_CATEGORIES, categoryLabel } from "@/lib/domain/types";
 import type { Expense, ExpenseCategoryKey } from "@/lib/domain/types";
 import {
@@ -68,11 +71,13 @@ function fileToBase64(file: File): Promise<{ base64: string; mediaType: string }
   });
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = expenseDay;
 
 export default function GastosPage() {
-  const { data: boats } = useBoats();
-  const { data: expenses } = useExpenses();
+  const boatLoad = useBoats();
+  const {data: boats} = boatLoad;
+  const expenseLoad = useExpenses();
+  const {data: expenses} = expenseLoad;
   const { repo, refresh, user } = useRepoContext();
   const write = canWrite(user?.role);
   const manage = canManage(user?.role);
@@ -121,12 +126,18 @@ export default function GastosPage() {
       return;
     }
 
+    if (repo.mode === "demo") {
+      toast.info("Foto adjunta. En la demo podés completar el gasto a mano.");
+      return;
+    }
     setScanning(true);
     try {
+      const { data: auth } = await getSupabaseBrowserClient().auth.getSession();
+      if (!auth.session) throw new Error("Volvé a iniciar sesión.");
       const { base64, mediaType } = await fileToBase64(file);
       const res = await fetch("/api/scan-invoice", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.session.access_token },
         body: JSON.stringify({ imageBase64: base64, mediaType }),
       });
       const data: ScanInvoiceResult = await res.json();
@@ -176,6 +187,10 @@ export default function GastosPage() {
     refresh();
     toast.success("Gasto cargado");
     setOpen(false);
+  }
+
+  if (boatLoad.loading || expenseLoad.loading || boatLoad.failed || expenseLoad.failed) {
+    return <FleetLoadStatus failed={boatLoad.failed || expenseLoad.failed} retry={() => {boatLoad.reload(); expenseLoad.reload();}} />;
   }
 
   return (

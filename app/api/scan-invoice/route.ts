@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { createClient } from "@supabase/supabase-js";
+import { canWrite } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 
@@ -56,6 +58,20 @@ const INVOICE_SCHEMA: Record<string, unknown> = {
 const MAX_BASE64_LENGTH = 14_000_000;
 
 export async function POST(req: NextRequest) {
+  const token = /^Bearer ([^\s]+)$/i.exec(req.headers.get("authorization") || "")?.[1];
+  if (!token) return NextResponse.json({error: "Iniciá sesión para leer la factura."}, {status: 401});
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return NextResponse.json({error: "La lectura de facturas no está disponible."}, {status: 503});
+  try {
+    const sb = createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false}, global: {headers: {Authorization: "Bearer " + token}}});
+    const {data: auth, error: authError} = await sb.auth.getUser(token);
+    if (authError || !auth.user) return NextResponse.json({error: "Volvé a iniciar sesión."}, {status: 401});
+    const {data: profile, error} = await sb.from("boat_expense_users").select("role").eq("id", auth.user.id).maybeSingle();
+    if (error) throw error;
+    if (!canWrite(profile?.role)) return NextResponse.json({error: "Tu cuenta no puede cargar gastos."}, {status: 403});
+  } catch {
+    return NextResponse.json({error: "No se pudo verificar el acceso a los gastos."}, {status: 503});
+  }
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -71,8 +87,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Body inválido." }, { status: 400 });
   }
 
-  const { imageBase64, mediaType } = body;
-  if (!imageBase64 || !mediaType) {
+  const { imageBase64, mediaType } = body ?? {};
+  if (typeof imageBase64 !== "string" || !imageBase64 || typeof mediaType !== "string" || !mediaType) {
     return NextResponse.json({ error: "Falta la imagen de la factura." }, { status: 400 });
   }
   if (!isSupportedMediaType(mediaType)) {

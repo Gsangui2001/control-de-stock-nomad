@@ -7,8 +7,9 @@ const item=(id,name,current,location='Pañol')=>({id,name,current,location,min:2
 const empty=(name,products)=>({schema:1,boat:{name,model:'',currency:'USD',equipment:[]},products,logs:[],purchases:[],movements:[],tasks:[],cameras:[],manual:{content:'',updatedAt:'',updatedBy:''}});
 async function run(){
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:{}),args:['--disable-background-networking']});
- const errors=[];const runCase=async(name,test)=>{if(process.env.STOCK_CASE&&!name.includes(process.env.STOCK_CASE))return;try{await test();console.log('PASS '+name)}catch(e){errors.push(name);console.error('FAIL '+name+' '+e.message.split('\n').slice(0,18).join(' '));}};
+ const errors=[];const runCase=async(name,test)=>{if(process.env.STOCK_CASE&&!name.includes(process.env.STOCK_CASE))return;try{await test();console.log('PASS '+name)}catch(e){errors.push(name);console.error('FAIL '+name+' '+e.stack.split('\n').slice(0,10).join(' '));}};
  const boats={[A]:empty('Barco A',[item('filtro','Filtro',7)]),[B]:empty('Barco B',[item('cabo','Cabo',3)])},requests={[A]:[],[B]:[]},docs={[A]:[],[B]:[]},rev={[A]:1,[B]:1},applied=new Set();
+ const warehouse=new Map();
  let admin=true,role='encargado',lost=false,refuseB=false,changes=[],outbound=0,handovers=[],ctx,page;
  const notices={[A]:[],[B]:[]};
  async function login(userRole){
@@ -43,11 +44,11 @@ async function run(){
    }
    if(pp.startsWith('/api/boat-intake/')){
     if(op==='list')return json(docs[boat]);
-    if(op==='scan')return json({data:{date:'2026-11-21',supplier:'',reference:'',currency:'',total:null,notes:'',items:[{productId:'filtro',name:'Filtro',unit:'un',quantity:2,location:'Pañol',area:'tecnica',unitCost:null}]}});
+    if(op==='scan')return json({data:{receipt:{destination:data.destination,stockScope:'depot',discount:0,tax:0,fee:0},date:'2026-11-21',supplier:'',reference:'',currency:'',total:null,notes:'',items:[{productId:'filtro',name:'Filtro',unit:'un',quantity:2,location:'Pañol',area:'tecnica',unitCost:6,lineTotal:12,receiptCategory:'mantenimiento'}]}});
     const key=boat+':'+data.key;if(applied.has(key))return json({status:'applied',alreadyApplied:true});
     if(op==='submit'){docs[boat].push({id:'doc'+docs[boat].length,status:'pending',author:'Admin',created_at:'2026-11-21',kind:data.kind,data:data.data,source:data.source});}
     if(op==='ticket_confirm'||op==='apply'){
-     for(const [i,x] of data.data.items.entries()){let p=boats[boat].products.find(y=>x.productId?y.id===x.productId:y.name===x.name&&y.location===x.location);if(!p){p=item('importado'+boats[boat].products.length,x.name,0,x.location);boats[boat].products.push(p);}p.current=op==='ticket_confirm'?p.current+x.quantity:x.quantity;}
+     for(const [i,x] of data.data.items.entries()){if(op==='ticket_confirm'){assert.equal(data.data.receipt.stockScope,'depot');warehouse.set(x.name,(warehouse.get(x.name)||0)+x.quantity);continue;}let p=boats[boat].products.find(y=>x.productId?y.id===x.productId:y.name===x.name&&y.location===x.location);if(!p){p=item('importado'+boats[boat].products.length,x.name,0,x.location);boats[boat].products.push(p);}p.current=op==='ticket_confirm'?p.current+x.quantity:x.quantity;}
      if(op==='apply')docs[boat].find(d=>d.id===data.id).status='applied';rev[boat]++;
     }
     changes.push({op,boat});applied.add(key);return json({status:op==='submit'?'pending':'applied'});
@@ -62,12 +63,12 @@ async function run(){
   const sections=page.getByRole('navigation',{name:'Secciones del barco'});
   await sections.getByRole('button',{name:new RegExp('^'+label+'(?: |$)')}).tap();
  }
- async function stock(){await openSection('Stock');await page.getByRole('heading',{name:'Stock y pedidos',exact:true}).waitFor()}
+ async function stock(area='tecnica'){await openSection('Stock');await page.getByRole('heading',{name:/^Stock · /}).waitFor();await tap('[data-op=stock_tab][data-id='+area+']')}
  async function submit(form){await form.locator('[type=submit]').tap()}
  const receipt=()=>page.locator('form[data-operation=request_receive]');
  async function fill(form,values){for(const [name,value] of Object.entries(values))await form.locator('[name='+name+']').fill(String(value))}
  async function detail(label){await page.getByText(label,{exact:true}).first().tap()}
- async function consumeForm(){const box=page.locator('article.day-inventory').filter({has:page.getByRole('heading',{name:'Filtro',exact:true})});await box.getByText('Registrar consumo',{exact:true}).tap();return box.locator('[data-operation=stock_consume]')}
+ async function consumeForm(){const box=page.locator('article.day-inventory').filter({has:page.getByRole('heading',{name:'Filtro',exact:true})});await box.getByText('Registrar uso del repuesto o material',{exact:true}).tap();return box.locator('[data-operation=stock_consume]')}
  async function waitFor(fn){for(let i=0;i<90;i++){if(fn())return;await new Promise(r=>setTimeout(r,75))}assert.ok(fn())}
  try{
  await runCase('secciones por rol y permisos de mantenimiento y caja',async()=>{
@@ -84,9 +85,9 @@ async function run(){
    assert.equal(await page.getByRole('button',{name:'Nueva tarea',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'Equipos del barco',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'Manual de instrucciones',exact:true}).count(),1);
-   assert.equal(await page.getByRole('button',{name:'Registrar trabajo',exact:true}).count(),Number(userRole!=='lector'));
-   await page.getByRole('button',{name:/^Mis tareas/}).tap();
-   await page.getByRole('heading',{name:'Mis tareas'}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Registrar trabajo',exact:true}).count(),Number(!['lector','chef'].includes(userRole)));
+   await page.getByRole('button',{name:userRole==='chef'?/^Mis responsabilidades/:/^Mis tareas/}).tap();
+   await page.getByRole('heading',{name:userRole==='chef'?'Mis responsabilidades':'Mis tareas'}).waitFor();
    await page.getByRole('button',{name:'← Mantenimiento'}).tap();
    await page.getByRole('button',{name:'← Inicio'}).tap();
    if(!seesCash){
@@ -102,7 +103,7 @@ async function run(){
    await openSection('Caja');
    await page.getByRole('heading',{name:userRole==='capitan'?'Mi caja':'Caja',exact:true}).waitFor();
    if(userRole==='capitan'){
-    await page.getByRole('heading',{name:'Cobros pendientes',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Por cobrar a huéspedes',exact:true}).waitFor();
     assert.equal(await page.locator('form[data-operation=captain_expense]').count(),1);
    }
    assert.equal(await page.getByRole('link',{name:/Abrir caja en Finanzas/}).count(),Number(userRole==='admin'));
@@ -144,7 +145,7 @@ async function run(){
    await page.getByRole('button',{name:'Marcar leída',exact:true}).tap();
    await waitFor(()=>Boolean(notices[A][0].read_at));
    await page.getByRole('button',{name:'← Stock',exact:true}).tap();
-   await page.getByRole('heading',{name:'Stock y pedidos',exact:true}).waitFor();
+   await page.getByRole('heading',{name:/^Stock · /}).waitFor();
    await tap('#content .day-back');await page.locator('#dayHeader .area-account summary').tap();
    await page.getByRole('button',{name:'Notificaciones',exact:true}).tap();
    await page.getByRole('button',{name:'← Inicio',exact:true}).tap();
@@ -155,9 +156,9 @@ async function run(){
  await runCase('tripulante solicita reposición y conserva la cantidad',async()=>{await login('chef');await stock();assert.equal(await page.locator('[data-intake=ticket],[data-operation=stock_add]').count(),0);await tap('[data-op=request_product]');const f=page.locator('[data-operation=request_create]');assert.equal(await f.locator('[name=name]').inputValue(),'Filtro');await fill(f,{quantity:4});await submit(f);await tap('[data-op=request_status][data-status=solicitado]');await page.getByText(/4 un · solicitado/).waitFor();assert.equal(boats[A].products[0].current,7);assert.equal(await receipt().count(),0);});
  await runCase('compra, recepción parcial y recepción final',async()=>{await login('admin');await stock();await tap('[data-day=ops-requests]');await tap('[data-op=request_status][data-status=aprobado]');await tap('[data-op=request_status][data-status=comprado]');await detail('Recibir mercadería');await fill(receipt(),{quantity:1,location:'Pañol'});await receipt().locator('[name=productId]').selectOption('filtro');await submit(receipt());await page.getByText('Recibido: 1 · Pendiente: 3').waitFor();assert.equal(boats[A].products[0].current,8);await detail('Recibir mercadería');await fill(receipt(),{quantity:3,location:'Pañol'});await receipt().locator('[name=productId]').selectOption('filtro');await submit(receipt());await page.getByText('Recibido: 4 · Pendiente: 0').waitFor();assert.equal(boats[A].products[0].current,11);});
  await runCase('desconexión después de consumo, recuperación tras recarga sin duplicar',async()=>{await login('chef');await stock();let f=await consumeForm();await fill(f,{quantity:2,note:'Salida de prueba'});lost=true;await submit(f);await f.getByText(/No se pudo confirmar/).waitFor();assert.ok(await f.locator('[name=quantity]').isDisabled());assert.equal(boats[A].products[0].current,9);await page.reload();await stock();f=await consumeForm();await f.getByText('Verificar guardado pendiente',{exact:true}).waitFor();assert.equal(await f.locator('[name=quantity]').inputValue(),'2');assert.ok(await f.locator('[name=quantity]').isDisabled());await submit(f);await waitFor(()=>changes.filter(c=>c.op==='stock_consume').length===2);const attempts=changes.filter(c=>c.op==='stock_consume');assert.equal(attempts[0].key,attempts[1].key);assert.equal(boats[A].products[0].current,9);await page.getByText('9 un',{exact:true}).first().waitFor();});
- await runCase('selector de barco recupera fallo y conserva el barco visible',async()=>{await login('admin');await stock();refuseB=true;await page.locator('#opsBoat').selectOption(B);await page.getByText('Barco B sin conexión',{exact:true}).waitFor();assert.equal(await page.locator('#opsBoat').inputValue(),A);await page.getByRole('heading',{name:'Filtro'}).waitFor();refuseB=false;await page.locator('#opsBoat').selectOption(B);await page.getByRole('heading',{name:'Cabo',exact:true}).waitFor();assert.equal(await page.getByRole('heading',{name:'Filtro'}).count(),0);assert.equal(await page.locator('#opsBoat').inputValue(),B);});
- await runCase('conteo inicial cero y ticket recibido',async()=>{await login('admin');await stock();await detail('＋ Cargar cantidad contada');const f=page.locator('form[data-operation=stock_add]');await fill(f,{name:'Precinto',unit:'un',quantity:0,location:'Taller'});await submit(f);await page.getByRole('heading',{name:'Precinto'}).waitFor();assert.equal(boats[A].products.find(x=>x.name==='Precinto').current,0);await tap('[data-intake=ticket]');await page.locator('#intakeInput [name=text]').fill('Filtro;2;un;Pañol');await submit(page.locator('#intakeInput'));const form=page.locator('#intakeReview');await fill(form,{supplier:'Proveedor de prueba',total:12});await form.locator('[name=currency]').selectOption('USD');await form.locator('[name=confirmed]').check();await submit(form);await waitFor(()=>changes.some(c=>c.op==='ticket_confirm'));assert.equal(boats[A].products[0].current,11);});
- await runCase('lista anterior de dos filas revisada y confirmada, ambas sobreviven',async()=>{await login('admin');await stock();await detail('Recuperar inventario gastronómico anterior');await page.locator('#legacyInventory').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({products:[{name:'Agua',unit:'L',current:5,location:'Cocina'},{name:'Arroz',unit:'kg',current:0,location:'Cocina'}]}))});await page.getByRole('button',{name:'Revisar conteo'}).tap();const form=page.locator('#intakeReview');await form.waitFor();assert.equal(await form.locator('[data-intake-row]').count(),2);assert.equal(await form.locator('[name=quantity]').nth(1).inputValue(),'0');await form.locator('[name=date]').fill('2026-11-21');await form.locator('[name=confirmed]').check();await submit(form);await page.getByRole('button',{name:'Ver y revisar'}).tap();await form.locator('[name=confirmed]').check();await submit(form);await waitFor(()=>docs[A].some(d=>d.status==='applied'));assert.equal(boats[A].products.find(p=>p.name==='Agua').current,5);assert.equal(boats[A].products.find(p=>p.name==='Arroz').current,0);});
+ await runCase('selector de barco recupera fallo y conserva el barco visible',async()=>{await login('admin');await stock();refuseB=true;await page.locator('#opsBoat').selectOption(B);await page.getByText('Barco B sin conexión',{exact:true}).waitFor();assert.equal(await page.locator('#opsBoat').inputValue(),A);await page.getByRole('heading',{name:'Filtro'}).waitFor();refuseB=false;await page.locator('#opsBoat').selectOption(B);await tap('[data-op=stock_tab][data-id=tecnica]');await page.getByRole('heading',{name:'Cabo',exact:true}).waitFor();assert.equal(await page.getByRole('heading',{name:'Filtro'}).count(),0);assert.equal(await page.locator('#opsBoat').inputValue(),B);});
+ await runCase('conteo inicial cero y ticket recibido',async()=>{await login('admin');await stock();await detail('＋ Agregar repuesto');const f=page.locator('form[data-operation=stock_add]');await fill(f,{name:'Precinto',unit:'un',quantity:0,location:'Taller'});await submit(f);await page.getByRole('heading',{name:'Precinto'}).waitFor();assert.equal(boats[A].products.find(x=>x.name==='Precinto').current,0);await tap('[data-op=stock_tab][data-id=gastronomia]');await tap('[data-intake=ticket]');await page.locator('#intakeInput [name=destination]').selectOption('nomade');await page.locator('#intakeInput [name=text]').fill('Filtro;2;un;Pañol');await submit(page.locator('#intakeInput'));const form=page.locator('#intakeReview');await fill(form,{supplier:'Proveedor de prueba',total:12});await form.locator('[name=currency]').selectOption('USD');await form.locator('[name=confirmed]').check();await submit(form);await waitFor(()=>changes.some(c=>c.op==='ticket_confirm'));assert.equal(warehouse.get('Filtro'),2);assert.equal(boats[A].products[0].current,9);});
+ await runCase('lista anterior de dos filas revisada y confirmada, ambas sobreviven',async()=>{await login('admin');await stock('gastronomia');await detail('Recuperar inventario gastronómico anterior');await page.locator('#legacyInventory').setInputFiles({name:'respaldo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({products:[{name:'Agua',unit:'L',current:5,location:'Cocina'},{name:'Arroz',unit:'kg',current:0,location:'Cocina'}]}))});await page.getByRole('button',{name:'Revisar conteo'}).tap();const form=page.locator('#intakeReview');await form.waitFor();assert.equal(await form.locator('[data-intake-row]').count(),2);assert.equal(await form.locator('[name=quantity]').nth(1).inputValue(),'0');await form.locator('[name=date]').fill('2026-11-21');await form.locator('[name=confirmed]').check();await submit(form);await page.getByRole('button',{name:'Ver y revisar'}).tap();await form.locator('[name=confirmed]').check();await submit(form);await waitFor(()=>docs[A].some(d=>d.status==='applied'));assert.equal(boats[A].products.find(p=>p.name==='Agua').current,5);assert.equal(boats[A].products.find(p=>p.name==='Arroz').current,0);});
  await runCase('segunda pestaña conserva el consumo incierto original',async()=>{
   await login('chef');await stock();const first=await consumeForm();await fill(first,{quantity:1,note:'Consumo primero'});
   const primary=page,second=await ctx.newPage();page=second;

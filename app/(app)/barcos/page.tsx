@@ -1,6 +1,7 @@
 "use client";
 
 import { Ship } from "lucide-react";
+import { FleetLoadStatus } from "@/components/app/common";
 import { useBoats, useExpenses } from "@/lib/hooks";
 import { totalsByBoat } from "@/lib/domain/expenses";
 import { formatMoney } from "@/lib/utils";
@@ -8,9 +9,15 @@ import { PageContainer, PageTitle, EmptyState, DemoBanner } from "@/components/a
 import { Card } from "@/components/ui/card";
 
 export default function BarcosPage() {
-  const { data: boats } = useBoats();
-  const { data: expenses } = useExpenses();
+  const boatLoad = useBoats();
+  const {data: boats} = boatLoad;
+  const expenseLoad = useExpenses();
+  const {data: expenses} = expenseLoad;
   const totals = totalsByBoat(expenses);
+
+  if (boatLoad.loading || expenseLoad.loading || boatLoad.failed || expenseLoad.failed) {
+    return <FleetLoadStatus failed={boatLoad.failed || expenseLoad.failed} retry={() => {boatLoad.reload(); expenseLoad.reload();}} />;
+  }
 
   return (
     <PageContainer>

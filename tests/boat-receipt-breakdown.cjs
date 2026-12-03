@@ -50,6 +50,7 @@ function loadRoute({rpc,scan}){
   '@supabase/supabase-js':{createClient:()=>({rpc:(_name,{operation,payload})=>({abortSignal:async()=>({data:await rpc(operation,payload)})})})},
   '@anthropic-ai/sdk':class {constructor(){this.messages={create:scan};}},
   '@/lib/boat-intake':loadLib(),'@/lib/boat-push':{flushBoatPush:async()=>{}},
+  '@/lib/boat-photo-review':require('../lib/boat-photo-review.ts'),
  };
  vm.runInNewContext(js,{exports,require:id=>modules[id]??require(id),AbortSignal,Buffer,process:{env:{BOAT_CONTROL_SERVER_SECRET:'fixture',ANTHROPIC_API_KEY:scan?'fixture':undefined}}});
  return (op,payload)=>exports.POST({method:'POST',cookies:{get:()=>({value:'fixture'})},headers:{get:k=>k==='content-type'?'application/json':null},text:async()=>JSON.stringify(payload)},{params:{operation:op}});
