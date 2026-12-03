@@ -12,7 +12,7 @@ for(const role of ['administrador','capitan','chef','marinero','lector','encarga
  const stock=vm.runInContext('opsStock()',sandbox);
  assert.equal(stock.includes('Stock de otros barcos'),['administrador','capitan'].includes(role),role+' fleet navigation');
  assert.equal(stock.includes('Cargar ticket y sumar stock'),sandbox.session.admin,role+' ticket navigation');
- assert.equal(stock.includes('Cargar cantidad contada'),sandbox.session.admin,role+' initial stock');
+ assert.equal(stock.includes('data-operation="stock_add"'),sandbox.session.admin,role+' initial stock');
  const intake=vm.runInContext('intakeView()',sandbox);
  assert.equal(intake.includes('id="intakeInput"'),sandbox.session.admin,role+' intake form');
  if(!['administrador','capitan'].includes(role)){

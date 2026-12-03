@@ -17,7 +17,8 @@ function fixture() {
     }
   });
   vm.runInContext(source,ctx);
-  const form = {id:'intakeInput',reportValidity:()=>true,elements:{text:{value:'Lista'},kind:{value:'count'},files:{files:[]}},
+  const destination = {value: '', querySelector: () => ({disabled: false})};
+  const form = {id:'intakeInput',reportValidity:()=>true,elements:{text:{value:'Lista'},kind:{value:'count'},destination,files:{files:[]}},
     querySelector:()=>({disabled:false,textContent:''})};
   return {ctx,calls,saved,form,submit:()=>listeners.submit[0]({target:form,preventDefault(){}})};
 }

@@ -4,16 +4,17 @@ import {createHash} from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import {z} from 'zod';
 import {intakeData,intakeKind,IntakeListError,readIntakeList,validateIntakeApply,receiptDestination,receiptCategoryHint,validateReceipt,receiptBoat} from '@/lib/boat-intake';
+import {createPhotoReviewBaseline,measurePhotoReview} from '@/lib/boat-photo-review';
 import {flushBoatPush} from '@/lib/boat-push';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 let aiRetryAfter=0;
 const boat=z.string().regex(/^[a-f0-9-]{32,36}$/),key=z.string().uuid();
 const source=z.object({text:z.string().max(30000),photos:z.array(z.string().max(200)).max(3)});
 const schemas={
- scan:z.object({boat,destination:receiptDestination.optional(),text:z.string().max(30000).default(''),images:z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).max(1200000)).max(3).default([])}),
+ scan:z.object({boat,kind:intakeKind.optional(),destination:receiptDestination.optional(),text:z.string().max(30000).default(''),images:z.array(z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).max(1200000)).max(3).default([])}),
  expense_confirm:z.object({boat,key,kind:z.literal('expense'),source,data:intakeData,revision:z.number().int().nonnegative(),confirmed:z.literal(true)}),
  submit:z.object({boat,key,kind:intakeKind,source,data:intakeData}),
- ticket_confirm:z.object({boat,key,kind:z.literal('purchase'),source,data:intakeData,revision:z.number().int().nonnegative(),confirmed:z.literal(true)}),
+ ticket_confirm:z.object({boat,key,reviewBaseline:z.unknown().optional(),kind:z.literal('purchase'),source,data:intakeData,revision:z.number().int().nonnegative(),confirmed:z.literal(true)}),
  apply:z.object({boat,key,id:key,revision:z.number().int().nonnegative(),kind:intakeKind,data:intakeData,confirmed:z.literal(true)}),
  reject:z.object({boat,key,id:key})
 };
@@ -55,9 +56,18 @@ async function handle(req:NextRequest,{params}:{params:{operation:string}}){
     const parsed=data??(list??readIntakeList(payload.text)).data;
     parsed.receipt={discount:null,tax:null,fee:null,...parsed.receipt,destination:payload.destination};
     parsed.items=parsed.items.map(row=>({...row,receiptCategory:row.receiptCategory||receiptCategoryHint(row.name),lineTotal:row.lineTotal??null}));
-    return reply({data:parsed,mode:data?'ai':'basic',needsOcr:!data&&payload.images.length>0,notice:data?'Compará el desglose y el total con la foto.':'Lectura básica: confirmá los importes que no se pudieron leer. No se guardó ningún gasto.'});
+    const reviewBaseline=payload.kind==='purchase' && (data || !payload.images.length) ? createPhotoReviewBaseline(secret,payload.boat,payload.destination,process.env.VERCEL_GIT_COMMIT_SHA,parsed.items) : undefined;
+    return reply({data:parsed,reviewBaseline,mode:data?'ai':'basic',needsOcr:!data&&payload.images.length>0,notice:data?'Compará el desglose y el total con la foto.':'Lectura básica: confirmá los importes que no se pudieron leer. No se guardó ningún gasto.'});
    }
    return reply(data?{data,mode:'ai',needsOcr:false}:{data:(list??readIntakeList(payload.text)).data,mode:'basic',needsOcr:payload.images.length>0,notice:'Lectura básica: revisá cada fila. Los datos que no se reconocieron quedan pendientes.'});
+  }
+  if(op==='ticket_confirm'){
+   const proof=payload.reviewBaseline;
+   delete payload.reviewBaseline;
+   if(payload.source.photos.length && payload.data.receipt){
+    const measured=measurePhotoReview(secret,payload.boat,payload.data.receipt.destination,proof,payload.data.items);
+    if(measured)payload.data.receipt.reviewMetric=measured;
+   }
   }
   if(op==='apply'||op==='ticket_confirm'||op==='expense_confirm'){try{validateIntakeApply(payload.kind,payload.data);}catch(e){return reply({error:(e as Error).message},400);}}
   if((payload.kind==='purchase'||payload.kind==='expense')&&(op==='ticket_confirm'||op==='expense_confirm'||payload.data?.receipt)){

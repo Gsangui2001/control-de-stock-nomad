@@ -160,7 +160,7 @@ document.addEventListener('submit',async event=>{
    if(!context.active())return;
    const progress=form.querySelector('#intakeProgress');
    if(progress)progress.textContent='Preparando lectura…';
-   let result=await intakeFetch('scan',{text,images,destination},context.boat);
+   let result=await intakeFetch('scan',{text,images,kind,destination},context.boat);
    if(!context.active())return;
    if(result.needsOcr){
     let recognized='';
@@ -169,7 +169,7 @@ document.addEventListener('submit',async event=>{
     if(!context.active())return;
     if(recognized){
      text=[text,recognized].filter(Boolean).join('\n');
-     result=await intakeFetch('scan',{text,images:[],destination},context.boat);
+     result=await intakeFetch('scan',{text,images:[],kind,destination},context.boat);
     } else {
      result.notice='La lectura automática no pudo extraer texto. Revisá la foto adjunta y completá los datos que puedas verificar.';
     }
@@ -179,7 +179,7 @@ document.addEventListener('submit',async event=>{
     photos.push((await api('photos','POST',{boat:context.boat,data:image})).url);
    }
    if(!context.active())return;
-   intakeDraft={kind,source:{text,photos},data:result.data,reviewRevision:revision,notice:result.notice||'Lectura preparada. Confirmá los datos contra el original.'};
+   intakeDraft={kind,source:{text,photos},...(photos.length && result.reviewBaseline ? {reviewBaseline:result.reviewBaseline} : {}),data:result.data,reviewRevision:revision,notice:result.notice||'Lectura preparada. Confirmá los datos contra el original.'};
    await intakeRemember(context,intakeDraft);if(context.active())render();
   }else{
    const data=intakeRead(form);clearTimeout(intakeRememberTimer);
@@ -188,6 +188,7 @@ document.addEventListener('submit',async event=>{
    if(!doc.pending)await intakeRemember(context,doc);
    const pending=doc.pending||{operation,payload:{kind:doc.kind,data:structuredClone(data),key:uid(),
     ...(doc.id?{id:doc.id}:{source:doc.source}),
+    ...(operation==='ticket_confirm'&&doc.reviewBaseline?{reviewBaseline:doc.reviewBaseline}:{}),
     ...(operation!=='submit'?{revision:doc.reviewRevision??revision,confirmed:true}:{})}};
    doc.pending=pending;
    if(!context.active())return;

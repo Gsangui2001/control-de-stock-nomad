@@ -9,16 +9,15 @@ const esc = (s) =>
       ],
   );
 const uid = () => crypto.randomUUID();
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const panamaZone = "America/Panama";
+const panamaDayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: panamaZone });
+const today = () => panamaDayFormat.format(new Date());
+const date = (value) => {
+  if (!value) return "Sin fecha";
+  const calendarDay = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const instant = new Date(calendarDay ? value + "T12:00:00Z" : value);
+  return instant.toLocaleDateString("es-AR", { timeZone: calendarDay ? "UTC" : panamaZone });
 };
-const date = (s) =>
-  s
-    ? new Date(s.length === 10 ? s + "T12:00:00" : s).toLocaleDateString(
-        "es-AR",
-      )
-    : "Sin fecha";
 const systems = [
   "Motor babor",
   "Motor estribor",
@@ -445,6 +444,7 @@ function render() {
   };
   $("#viewTitle").textContent = titles[view];
   $("#todayLabel").textContent = new Date().toLocaleDateString("es-AR", {
+    timeZone: panamaZone,
     weekday: "long",
     day: "numeric",
     month: "long",
