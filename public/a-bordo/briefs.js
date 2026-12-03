@@ -4,7 +4,7 @@ let briefAgendaCalendarOpen=false,briefCalendarButtons=new Map();
 const briefFields={country:'País de procedencia',airConditioning:'Aire acondicionado (sí, no o por confirmar)',embarkation:'Lugar de embarque',embarkationTime:'Hora de embarque (hora local)',disembarkation:'Lugar de desembarque',disembarkationTime:'Hora de desembarque / salida tardía',food:'Dieta específica',allergies:'Alergias / alimentos a evitar',drinks:'Bebidas preferidas',activities:'Experiencia deseada',transport:'Cómo llegan / traslado',requests:'Preparación y pedidos especiales'};
 const briefMissing=value=>value===null||value===undefined||value===''?'Pendiente de informar':String(value);
 const briefInterest=value=>({snorkeling:'Esnórquel',diving:'Buceo',guna_culture:'Cultura guna',fishing:'Pesca',relax:'Descanso',sailing:'Navegación',gastronomy:'Gastronomía',remote_islands:'Islas remotas',family_activities:'Actividades en familia',other:'Otros'})[value]||value;
-const briefTime=value=>value?new Date(value).toLocaleString('es',{dateStyle:'short',timeStyle:'short'}):'Pendiente';
+const briefTime=value=>value?new Date(value).toLocaleString('es',{dateStyle:'short',timeStyle:'short',timeZone:'America/Panama'}):'Pendiente';
 const briefMoney=n=>'USD '+Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 // Names are compared without accents, case or repeated spaces so the principal
 // guest is not listed twice when the CRM wrote the name slightly differently.
