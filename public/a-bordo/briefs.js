@@ -105,14 +105,37 @@ function briefOperationalPreview(v){
  <p>Fechas y pasajeros se cargan desde el CRM. Modalidad: ${charter}. Traslado: ${transport}.</p>${times}
  <p>El horario de embarque y las preferencias figuran cuando se publica la ficha completa. Esta vista no autoriza cobros.</p></section>`;
 }
+// What the CRM knows of a calendar booking (2026-12-03): what the agency mailed or what was loaded
+// by hand in the CRM agenda. The CRM sends only what is useful on board; never documents or phones.
+function briefCalendarPreferences(item){
+ const p=item&&typeof item.preferences==='object'&&item.preferences?item.preferences:null;
+ if(!p)return null;
+ const text=value=>typeof value==='string'&&value.trim()?value.trim():'';
+ const ages=Array.isArray(p.ages)?p.ages.filter(n=>Number.isInteger(n)&&n>=0&&n<=120):[];
+ const rows=[['Llegan con',text(p.arrival)],['Cabina',text(p.cabin)],['Edades',ages.join(', ')],['País',text(p.country)],
+  ['Idioma',text(p.language)],['Comida y alergias',text(p.food)],['Pedidos',text(p.requests)]].filter(([,value])=>value);
+ const embarkTime=text(p.embarkTime),disembarkTime=text(p.disembarkTime);
+ // The agency mailed after the last manual edit in the CRM: there may be a change nobody loaded yet.
+ const newer=p.source==='manual'&&p.newerAgencyMail===true;
+ if(!rows.length&&!embarkTime&&!disembarkTime&&!newer)return null;
+ const origin=p.source==='manual'?'de lo cargado en el CRM':p.source==='agency_mail'?'del correo de '+(text(p.agency)||'la agencia'):'del CRM';
+ return {rows,embarkTime,disembarkTime,origin,newer};
+}
 function briefCalendarCard(item){
  const status=item.tentative===true?'A confirmar':'Registrada en calendario';
  const guests=Number.isInteger(item.guests)&&item.guests>0?item.guests+' '+(item.guests===1?'pasajero':'pasajeros'):'Pasajeros por confirmar';
  const agency=typeof item.agency==='string'?item.agency.trim():'';
+ const prefs=briefCalendarPreferences(item);
+ const at=(day,time)=>esc(guestDateLabel(day))+(time?' · '+esc(time):'');
+ const multiline=value=>esc(value).replace(/\n/g,'<br>');
+ const details=prefs?`<div class="guest-block" aria-label="Preferencias del cliente">${prefs.rows.map(([label,value])=>`<p><strong>${esc(label)}</strong> · ${multiline(value)}</p>`).join('')}</div>`:'';
+ const note=prefs?`Datos del calendario y ${esc(prefs.origin)}. La ficha completa se muestra cuando la reserva esté vinculada en el CRM. Esta vista no autoriza cobros.`
+  :'Por ahora solo hay datos del calendario. La ficha completa se muestra cuando la reserva esté vinculada en el CRM. Esta vista no autoriza cobros.';
  return `<article class="guest-focused brief-card" id="brief-calendar-detail"><header class="guest-focus-header"><h1>${esc(briefGuestName(item))}</h1><p class="guest-focus-meta">${esc(guests)} · ${esc(status)}</p></header>
- <div class="guest-block"><p><strong>Embarque</strong> · ${esc(guestDateLabel(item.start))}</p><p><strong>Desembarque</strong> · ${esc(guestDateLabel(item.end))}</p>${agency?`<p><strong>Origen</strong> · ${esc(agency)}</p>`:''}
+ <div class="guest-block"><p><strong>Embarque</strong> · ${at(item.start,prefs?.embarkTime)}</p><p><strong>Desembarque</strong> · ${at(item.end,prefs?.disembarkTime)}</p>${agency?`<p><strong>Origen</strong> · ${esc(agency)}</p>`:''}
  ${Array.isArray(item.extras)?item.extras.filter(x=>typeof x==='string'&&x.trim()).map(x=>`<p>${esc(x)}</p>`).join(''):''}</div>
- <p class="day-note">Por ahora solo hay datos del calendario. La ficha completa se muestra cuando la reserva esté vinculada en el CRM. Esta vista no autoriza cobros.</p></article>`;
+ ${prefs?.newer?'<p class="day-note" role="alert">⚠️ La agencia mandó un correo después de lo cargado en el CRM: puede haber un cambio (comida, alergias u horarios). Consultá con la oficina.</p>':''}
+ ${details}<p class="day-note">${note}</p></article>`;
 }
 function briefCalendarOpenAttr(item){
  if(item.id)return 'data-agenda-open="'+esc(item.id)+'"';
