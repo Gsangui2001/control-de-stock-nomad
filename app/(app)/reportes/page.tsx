@@ -5,6 +5,8 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Download } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { FleetLoadStatus } from "@/components/app/common";
+import { expenseMonth } from "@/lib/domain/expense-calendar";
 import { useBoats, useExpenses } from "@/lib/hooks";
 import { totalAmount, totalsByCategory, filterByDateRange } from "@/lib/domain/expenses";
 import { categoryLabel } from "@/lib/domain/types";
@@ -18,16 +20,14 @@ import { Label } from "@/components/ui/label";
 
 const CHART_COLORS = ["#0f5ba8", "#26b2b2", "#e0a53a", "#3aa76d"];
 
-function monthRange(d = new Date()) {
-  const from = new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-  const to = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
-  return { from, to };
-}
+
 
 export default function ReportesPage() {
-  const { data: boats } = useBoats();
-  const { data: expenses } = useExpenses();
-  const defaults = monthRange();
+  const boatLoad = useBoats();
+  const {data: boats} = boatLoad;
+  const expenseLoad = useExpenses();
+  const {data: expenses} = expenseLoad;
+  const defaults = expenseMonth();
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
 
@@ -58,6 +58,10 @@ export default function ReportesPage() {
       cargado_por: e.createdBy,
     }));
     downloadCSV("gastos.csv", toCSV(rows));
+  }
+
+  if (boatLoad.loading || expenseLoad.loading || boatLoad.failed || expenseLoad.failed) {
+    return <FleetLoadStatus failed={boatLoad.failed || expenseLoad.failed} retry={() => {boatLoad.reload(); expenseLoad.reload();}} />;
   }
 
   return (
@@ -130,8 +134,8 @@ export default function ReportesPage() {
       <div>
         <div className="text-xs text-muted-foreground mb-2">
           {filtered.length} gasto{filtered.length !== 1 ? "s" : ""} entre{" "}
-          {format(new Date(`${from}T00:00:00`), "dd MMM", { locale: es })} y{" "}
-          {format(new Date(`${to}T00:00:00`), "dd MMM yyyy", { locale: es })}
+          {from ? format(new Date(`${from}T00:00:00`), "dd MMM", { locale: es }) : "el inicio"} y{" "}
+          {to ? format(new Date(`${to}T00:00:00`), "dd MMM yyyy", { locale: es }) : "el final"}
         </div>
       </div>
     </PageContainer>

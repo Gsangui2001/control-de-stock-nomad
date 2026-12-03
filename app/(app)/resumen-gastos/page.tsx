@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Receipt, Wrench, Fuel, Anchor, Package } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { FleetLoadStatus } from "@/components/app/common";
+import { expenseMonth } from "@/lib/domain/expense-calendar";
 import { useBoats, useExpenses } from "@/lib/hooks";
 import { useRepoContext } from "@/lib/providers/RepoProvider";
 import { totalAmount, totalsByCategory, filterByDateRange } from "@/lib/domain/expenses";
@@ -21,18 +23,16 @@ const CATEGORY_ICON: Record<ExpenseCategoryKey, typeof Wrench> = {
   otros_operativos: Package,
 };
 
-function monthRange(d = new Date()) {
-  const from = new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-  const to = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
-  return { from, to };
-}
+
 
 export default function DashboardPage() {
   const { user } = useRepoContext();
-  const { data: boats } = useBoats();
-  const { data: expenses } = useExpenses();
+  const boatLoad = useBoats();
+  const {data: boats} = boatLoad;
+  const expenseLoad = useExpenses();
+  const {data: expenses} = expenseLoad;
 
-  const { from, to } = monthRange();
+  const { from, to } = expenseMonth();
   const thisMonth = useMemo(() => filterByDateRange(expenses, from, to), [expenses, from, to]);
   const monthTotal = totalAmount(thisMonth);
   const categoryTotals = useMemo(() => totalsByCategory(thisMonth), [thisMonth]);
@@ -40,6 +40,10 @@ export default function DashboardPage() {
 
   function boatName(id: string) {
     return boats.find((b) => b.id === id)?.name ?? "—";
+  }
+
+  if (boatLoad.loading || expenseLoad.loading || boatLoad.failed || expenseLoad.failed) {
+    return <FleetLoadStatus failed={boatLoad.failed || expenseLoad.failed} retry={() => {boatLoad.reload(); expenseLoad.reload();}} />;
   }
 
   return (
@@ -51,7 +55,7 @@ export default function DashboardPage() {
           Hola{user ? `, ${user.name.split(" ")[0]}` : ""} 👋
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5 first-letter:uppercase">
-          {format(new Date(), "EEEE d 'de' MMMM", { locale: es })}
+          {new Intl.DateTimeFormat("es-PA", {timeZone: "America/Panama", weekday: "long", day: "numeric", month: "long"}).format(new Date())}
         </p>
       </div>
 

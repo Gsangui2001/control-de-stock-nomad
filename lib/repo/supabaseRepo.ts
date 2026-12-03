@@ -41,14 +41,45 @@ export class SupabaseRepo implements Repo {
 
   // ---- Expenses ----
   async listExpenses(filter?: ExpenseFilter): Promise<Expense[]> {
-    let q = this.sb.from("boat_expenses").select("*").order("expense_date", { ascending: false });
-    if (filter?.boatId) q = q.eq("boat_id", filter.boatId);
-    if (filter?.category) q = q.eq("category", filter.category);
-    if (filter?.from) q = q.gte("expense_date", filter.from);
-    if (filter?.to) q = q.lte("expense_date", filter.to);
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data ?? []).map(toExpense);
+    const pageSize = 250;
+    const changed = new Error("Los gastos cambiaron durante la consulta. Volvé a cargar el reporte.");
+    const read = async (columns: string) => {
+      const rows: Record<string, any>[] = [];
+      const seen = new Set<string>();
+      let total: number | null = null, pages = 0;
+      do {
+        let query = this.sb.from("boat_expenses").select(columns, {count: "exact"})
+          .order("expense_date", {ascending: false}).order("id", {ascending: true});
+        if (filter?.boatId) query = query.eq("boat_id", filter.boatId);
+        if (filter?.category) query = query.eq("category", filter.category);
+        if (filter?.from) query = query.gte("expense_date", filter.from);
+        if (filter?.to) query = query.lte("expense_date", filter.to);
+        const {data, error, count} = await query.range(rows.length, rows.length + pageSize - 1);
+        if (error) throw error;
+        if (!data || count === null || (total !== null && count !== total)) throw changed;
+        total = count;
+        for (const row of data as unknown as Record<string, any>[]) {
+          if (seen.has(row.id)) throw changed;
+          seen.add(row.id);
+          rows.push(row);
+        }
+        if (rows.length > total || (!data.length && rows.length < total)) throw changed;
+        pages++;
+      } while (rows.length < total);
+      return {rows, pages};
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const {rows, pages} = await read("*");
+        if (pages > 1) {
+          const {rows: manifest} = await read("id,updated_at");
+          if (rows.length !== manifest.length || rows.some((r, i) => r.id !== manifest[i].id || r.updated_at !== manifest[i].updated_at)) throw changed;
+        }
+        return rows.map(toExpense);
+      } catch (error) {
+        if (error !== changed || attempt > 0) throw error;
+      }
+    }
   }
 
   async createExpense(input: ExpenseInput): Promise<Expense> {

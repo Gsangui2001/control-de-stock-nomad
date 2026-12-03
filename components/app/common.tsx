@@ -6,6 +6,13 @@ import { cn } from "@/lib/utils";
 import { useRepoContext } from "@/lib/providers/RepoProvider";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+
+export function FleetLoadStatus({failed, retry}: {failed: boolean; retry: () => void}) {
+  return <PageContainer><p role={failed ? "alert" : "status"}>
+    {failed ? "No se pudieron cargar todos los datos de flota." : "Cargando los datos de flota…"}
+  </p>{failed && <Button onClick={retry}>Reintentar</Button>}</PageContainer>;
+}
 
 export function PageContainer({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
