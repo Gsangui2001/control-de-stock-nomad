@@ -115,9 +115,11 @@ function briefCalendarPreferences(item){
  const rows=[['Llegan con',text(p.arrival)],['Cabina',text(p.cabin)],['Edades',ages.join(', ')],['País',text(p.country)],
   ['Idioma',text(p.language)],['Comida y alergias',text(p.food)],['Pedidos',text(p.requests)]].filter(([,value])=>value);
  const embarkTime=text(p.embarkTime),disembarkTime=text(p.disembarkTime);
- if(!rows.length&&!embarkTime&&!disembarkTime)return null;
+ // The agency mailed after the last manual edit in the CRM: there may be a change nobody loaded yet.
+ const newer=p.source==='manual'&&p.newerAgencyMail===true;
+ if(!rows.length&&!embarkTime&&!disembarkTime&&!newer)return null;
  const origin=p.source==='manual'?'de lo cargado en el CRM':p.source==='agency_mail'?'del correo de '+(text(p.agency)||'la agencia'):'del CRM';
- return {rows,embarkTime,disembarkTime,origin};
+ return {rows,embarkTime,disembarkTime,origin,newer};
 }
 function briefCalendarCard(item){
  const status=item.tentative===true?'A confirmar':'Registrada en calendario';
@@ -132,6 +134,7 @@ function briefCalendarCard(item){
  return `<article class="guest-focused brief-card" id="brief-calendar-detail"><header class="guest-focus-header"><h1>${esc(briefGuestName(item))}</h1><p class="guest-focus-meta">${esc(guests)} · ${esc(status)}</p></header>
  <div class="guest-block"><p><strong>Embarque</strong> · ${at(item.start,prefs?.embarkTime)}</p><p><strong>Desembarque</strong> · ${at(item.end,prefs?.disembarkTime)}</p>${agency?`<p><strong>Origen</strong> · ${esc(agency)}</p>`:''}
  ${Array.isArray(item.extras)?item.extras.filter(x=>typeof x==='string'&&x.trim()).map(x=>`<p>${esc(x)}</p>`).join(''):''}</div>
+ ${prefs?.newer?'<p class="day-note" role="alert">⚠️ La agencia mandó un correo después de lo cargado en el CRM: puede haber un cambio (comida, alergias u horarios). Consultá con la oficina.</p>':''}
  ${details}<p class="day-note">${note}</p></article>`;
 }
 function briefCalendarOpenAttr(item){

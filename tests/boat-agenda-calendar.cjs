@@ -18,7 +18,7 @@ const agency = calendar({name:'Lucía Ferraro · San Blas On Board',guestName:'L
     embarkTime:'10:00',disembarkTime:'07:00',arrival:'Lam Tours · carro + lancha'}});
 // Loaded by hand in the CRM: it replaces whatever the agency mailed.
 const emili = calendar({name:'Hugo Brandt · Emili',guestName:'Hugo Brandt',agency:'Emili',kind:'seller',guests:6,start:day(14),end:day(18),
-  preferences:{source:'manual',ages:[30],food:'Vegano'}});
+  preferences:{source:'manual',ages:[30],food:'Vegano',newerAgencyMail:true}});
 const direct = calendar({name:'Erik Lund',guestName:'Erik Lund',agency:null,kind:'direct',start:day(20),end:day(22)});
 const hold = calendar({name:'Tips on Boats (a confirmar)',guestName:null,agency:'Tips on Boats',kind:'agency',guests:6,tentative:true,start:day(24),end:day(26)});
 const legacy = calendar({name:'Ana Soto · Blue Sailing',agency:'Blue Sailing',start:day(27),end:day(27)});
@@ -88,9 +88,11 @@ async function exercise(browser, role) {
           assert.ok(detail.includes(text),text);
         assert.equal(await page.locator('#brief-calendar-detail b').count(),0,'what the agency wrote is text, never markup');
         assert.match(detail,/Datos del calendario y del correo de San Blas On Board/);
+        assert.doesNotMatch(detail,/mandó un correo después/);
       }else if(name==='Hugo Brandt'){
         assert.ok(detail.includes('Edades · 30') && detail.includes('Comida y alergias · Vegano'));
         assert.match(detail,/Datos del calendario y de lo cargado en el CRM/);
+        assert.match(detail,/La agencia mandó un correo después de lo cargado en el CRM/);
       }else assert.match(detail,/solo hay datos del calendario/);
       assert.equal(await page.locator('[data-brief-action="payment"],.brief-form').count(),0);
       if(name==='Lucía Ferraro')assert.match(await page.locator('#brief-calendar-detail').textContent(),/Aire acondicionado.*Late check-out/s);
